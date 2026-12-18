@@ -8,7 +8,7 @@
   "updateRemoteUserUID": true,
   "workspaceFolder": "/workspaces/finDoc-rag",
   "workspaceMount": "source=${localWorkspaceFolder},target=/workspaces/finDoc-rag,type=bind",
-  "postCreateCommand": "pip install -e . && cp -r /tmp/vibe-skills/* ~/.vibe/skills/ 2>/dev/null; cp /tmp/vibe-agents.md ~/.vibe/AGENTS.md 2>/dev/null; echo 'Devcontainer ready'",
+  "postCreateCommand": "pip install --user --break-system-packages torch --index-url https://download.pytorch.org/whl/cpu && pip install --user --break-system-packages sentence-transformers ragas && pip install -e . && echo 'Devcontainer ready'",
   "postStartCommand": "echo 'FinDoc RAG devcontainer started'",
   "forwardPorts": [8000, 8501, 6333, 3000, 8001],
   "portsAttributes": {

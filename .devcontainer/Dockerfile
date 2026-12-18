@@ -32,11 +32,9 @@ RUN npm install -g @devcontainers/cli
 USER ubuntu
 WORKDIR /home/ubuntu
 
-RUN curl -fsSL https://vibe.mistral.ai/install.sh | bash || echo "Vibe install skipped"
-
-RUN mkdir -p /home/ubuntu/.vibe/skills
-
+# Install Vibe CLI and core Python packages (light dependencies only)
 RUN pip install --user --break-system-packages \
+    mistral-vibe \
     llama-index \
     llama-index-llm-mistralai \
     llama-index-embeddings-mistralai \
@@ -54,10 +52,10 @@ RUN pip install --user --break-system-packages \
     ruff \
     black \
     mypy \
-    ragas \
-    langfuse \
-    sentence-transformers \
-    torch --index-url https://download.pytorch.org/whl/cpu
+    langfuse
+
+# Create Vibe config directory
+RUN mkdir -p /home/ubuntu/.vibe/skills
 
 ENV PATH="/home/ubuntu/.local/bin:$PATH"
 ENV PYTHONUNBUFFERED=1
