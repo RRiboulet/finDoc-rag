@@ -1,145 +1,142 @@
 # Handoff — FinDoc RAG Implementation
 
-**Date:** 2026-12-18
+**Last updated:** 2026-12-18 (end of session)
 **Branch:** `integration/findoc-rag-mvp`
-**Session:** Initial implement-spec run
+**Next session:** Continue with Ticket 02
 
 ---
 
-## Current State
+## Status: Ticket 01 DONE ✅
 
-### Completed
-- Git repository initialized at `/home/ubuntu/finDoc-rag`
-- Integration branch: `integration/findoc-rag-mvp`
-- All documentation committed (spec, grilling summary, 11 tickets)
-- Ticket 01 files created and committed:
-  - `.devcontainer/devcontainer.json`
-  - `.devcontainer/Dockerfile`
-  - `pyproject.toml`
-  - `.env.example`
-  - `README.md`
-  - `.gitignore`
-  - Project directory structure (`src/`, `tests/`, `evaluations/`, `data/`)
+Devcontainer is built, running, and verified. All 13 acceptance criteria pass.
 
-### In Progress
-- **Devcontainer build** running in background (PID was 1149143)
-  - Log: `/tmp/devcontainer-build.log`
-  - Monitor: `tail -f /tmp/devcontainer-build.log`
-  - Check: `docker ps --filter "label=devcontainer.local_folder=/home/ubuntu/finDoc-rag"`
+### Verified inside container:
+- Python 3.12.16, Vibe 3.2.7
+- 26 skills + AGENTS.md copied to `~/.vibe/`
+- All key packages: llama-index 0.14.26, qdrant-client 1.20.1, streamlit 1.68.0, fastapi 0.163.2, langfuse 5.3.0, mistral-vibe 3.2.7
+- Docker Compose v5.8.1 (via host socket mount)
+- Git on `integration/findoc-rag-mvp` branch
+- File read/write working
 
-### Ticket Status
-
-| Ticket | Status | Notes |
-|--------|--------|-------|
-| 01 | in_progress | Files committed, build running |
-| 02 | ready | Blocked by 01 |
-| 03 | ready | Blocked by 02 |
-| 04 | ready | Blocked by 03 |
-| 05 | ready | Blocked by 03 |
-| 06 | ready | Blocked by 05 |
-| 07 | ready | Blocked by 04, 06 |
-| 08 | ready | Blocked by 06 |
-| 09 | ready | Blocked by 03 |
-| 10 | ready | Blocked by 04 |
-| 11 | ready | Blocked by 01 |
-
----
-
-## Next Steps for User
-
-### Step 1: Wait for devcontainer build
+### Container name: `zealous_wing`
 
 ```bash
-# Monitor build progress
-tail -f /tmp/devcontainer-build.log
-
-# Check if container is running
+# Check if still running
 docker ps --filter "label=devcontainer.local_folder=/home/ubuntu/finDoc-rag"
 
-# When build completes, verify:
-devcontainer exec --workspace-folder /home/ubuntu/finDoc-rag bash -lc 'python --version && vibe --version'
+# Exec into container
+devcontainer exec --workspace-folder /home/ubuntu/finDoc-rag bash
+
+# Stop container (preserves everything)
+docker stop zealous_wing
+
+# Restart container
+devcontainer up --workspace-folder /home/ubuntu/finDoc-rag
 ```
 
-### Step 2: Verify Ticket 01 acceptance criteria
+---
 
-```bash
-devcontainer exec --workspace-folder /home/ubuntu/finDoc-rag bash -lc '
-  python --version &&
-  pip list | grep -E "llama-index|qdrant|streamlit|fastapi" &&
-  ls ~/.vibe/skills/ | head -5 &&
-  docker compose version
-'
-```
+## Ticket Status
 
-If all pass, mark ticket 01 as done:
-```bash
-cd /home/ubuntu/finDoc-rag
-# Edit docs/tickets/01-devcontainer-scaffold.md: change status to "done"
-git add -A && git commit -m "docs: ticket 01 done"
-```
+| Ticket | Status | Blocked by |
+|--------|--------|-----------|
+| 01 Devcontainer | **DONE** | — |
+| 02 Docker Infra | **ready** | ~~01~~ |
+| 03 RAG API | ready | 02 |
+| 04 Streamlit UI | ready | 03 |
+| 05 Hybrid Search | ready | 03 |
+| 06 Reranking | ready | 05 |
+| 07 Citations | ready | 04, 06 |
+| 08 Evaluation | ready | 06 |
+| 09 Langfuse | ready | 03 |
+| 10 HF Spaces | ready | 04 |
+| 11 CI/CD | **ready** | ~~01~~ |
 
-### Step 3: Copy skills into devcontainer
+**Frontier (can start now):** Tickets 02 and 11.
 
-The Dockerfile doesn't auto-copy skills. After the container is running:
+---
 
-```bash
-# On host: copy skills to a location the container can access
-cp -r ~/.vibe/skills /home/ubuntu/finDoc-rag/.vibe-skills
-cp ~/.vibe/AGENTS.md /home/ubuntu/finDoc-rag/.vibe-agents.md
+## Next Session: Start Here
 
-# Inside container: copy to proper location
-devcontainer exec --workspace-folder /home/ubuntu/finDoc-rag bash -lc '
-  cp -r /workspaces/finDoc-rag/.vibe-skills/* ~/.vibe/skills/
-  cp /workspaces/finDoc-rag/.vibe-agents.md ~/.vibe/AGENTS.md
-'
-
-# Clean up host copies (they are in .gitignore)
-rm -rf /home/ubuntu/finDoc-rag/.vibe-skills /home/ubuntu/finDoc-rag/.vibe-agents.md
-```
-
-### Step 4: Set Mistral API key
-
-```bash
-cd /home/ubuntu/finDoc-rag
-cp .env.example .env
-# Edit .env and set your MISTRAL_API_KEY
-```
-
-### Step 5: Continue with Ticket 02
-
-Open a new session and run:
+### Option A: Continue implementation
 ```
 /implement 02
 ```
+This will build the Docker Compose infrastructure (Qdrant + reranker + Langfuse).
 
-Or continue sequentially:
+### Option B: Full spec execution
 ```
 /implement-spec
+```
+This will execute all remaining tickets in dependency order.
+
+### Option C: Manual start
+```bash
+cd /home/ubuntu/finDoc-rag
+devcontainer exec --workspace-folder . bash
+# Inside container:
+docker compose up -d  # (after ticket 02 creates docker-compose.yml)
 ```
 
 ---
 
-## Key Files Reference
+## Key Files
 
 | File | Purpose |
 |------|---------|
 | `docs/specs/2026-12-18-findoc-rag-mvp.md` | Full technical spec |
 | `docs/decisions/2026-12-18-grilling-summary.md` | Design decisions (17 Q&A) |
 | `docs/tickets/01-*.md` through `11-*.md` | Implementation tickets |
-| `.devcontainer/devcontainer.json` | Devcontainer config |
-| `.devcontainer/Dockerfile` | Container image definition |
-| `pyproject.toml` | Python dependencies |
+| `docs/HANDOFF.md` | This file |
+| `.devcontainer/devcontainer.json` | Devcontainer config (Docker socket mount) |
+| `.devcontainer/Dockerfile` | Container image (system packages only) |
+| `pyproject.toml` | Python dependencies (Python 3.12+) |
 | `.env.example` | Configuration template |
 
-## Skills Installed (on host)
+---
 
+## Important Notes
+
+### Mistral API Key
+You need to set `MISTRAL_API_KEY` in `.env` before ticket 03:
+```bash
+cd /home/ubuntu/finDoc-rag
+cp .env.example .env
+# Edit .env and add your key
+```
+
+### API window closes 2026-12-23
+You have ~5 days. Priority order:
+1. Ticket 02 (infra) — required for everything
+2. Ticket 03 (RAG API) — the tracer bullet
+3. Ticket 04 (UI) — makes it demoable
+4. Tickets 05-09 — advanced features
+5. Tickets 10-11 — stretch goals
+
+### Skills installed (on host AND in container)
 - `show-me-your-work` — decision trail logging
 - `implement-spec` — spec-driven implementation
+- All 24 other coding skills from `~/.vibe/skills/`
 
-All other coding skills are in `~/.vibe/skills/` from the existing setup.
+### Build issues resolved today
+1. `gpg: not found` → added `gnupg` to Dockerfile
+2. `mistral-vibe` requires Python 3.12+ → upgraded base image
+3. `llama-index-llm-mistralai` wrong name → fixed to `llama-index-llms-mistralai`
+4. docker-in-docker too slow → switched to Docker socket mount
+5. Python packages in Dockerfile caused cache invalidation → moved to postCreateCommand
 
-## Timeline Reminder
+---
 
-Mistral API access expires **2026-12-23** (5 days from session date).
-Priority: P0 tickets (01-04) for minimal demo, then P1 (05-09).
-P2 (10-11) are stretch goals.
+## Git Log
+
+```
+d648fa0 docs: ticket 01 done — devcontainer verified, all 13 criteria pass
+52a0f09 fix: move all Python packages to postCreateCommand, fix llama-index-llms-mistralai name
+04b6477 fix: upgrade to Python 3.12 (mistral-vibe requires >=3.12)
+9547266 fix: add gnupg to Dockerfile (required for Docker repo GPG key)
+09a2b98 fix: switch to Docker socket mount, remove docker-in-docker
+edadf63 fix: simplify Dockerfile, fix Vibe install, move heavy deps to postCreate
+68978c9 docs: mark ticket 01 as in_progress (build running)
+86f1791 feat: ticket 01 - devcontainer scaffold and project structure
+a0f6d90 docs: add spec, grilling summary, and 11 implementation tickets
+```
