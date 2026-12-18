@@ -11,7 +11,7 @@
   "mounts": [
     "source=/var/run/docker.sock,target=/var/run/docker.sock,type=bind"
   ],
-  "postCreateCommand": "pip install --user --break-system-packages torch --index-url https://download.pytorch.org/whl/cpu && pip install --user --break-system-packages sentence-transformers ragas && pip install -e . && echo 'Devcontainer ready'",
+  "postCreateCommand": "pip install --user --break-system-packages mistral-vibe llama-index llama-index-llms-mistralai llama-index-embeddings-mistralai llama-index-vector-stores-qdrant qdrant-client fastapi 'uvicorn[standard]' streamlit python-multipart pypdf python-dotenv pytest pytest-asyncio pytest-cov ruff black mypy langfuse && pip install --user --break-system-packages torch --index-url https://download.pytorch.org/whl/cpu && pip install --user --break-system-packages sentence-transformers ragas && pip install --user --break-system-packages -e . && echo 'Devcontainer ready'",
   "postStartCommand": "echo 'FinDoc RAG devcontainer started'",
   "forwardPorts": [8000, 8501, 6333, 3000, 8001],
   "portsAttributes": {

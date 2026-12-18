@@ -10,7 +10,7 @@ authors = [
 ]
 dependencies = [
     "llama-index>=0.10.0",
-    "llama-index-llm-mistralai>=0.1.0",
+    "llama-index-llms-mistralai>=0.1.0",
     "llama-index-embeddings-mistralai>=0.1.0",
     "llama-index-vector-stores-qdrant>=0.2.0",
     "qdrant-client>=1.7.0",

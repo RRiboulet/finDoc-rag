@@ -32,28 +32,6 @@ RUN groupadd -g 1001 ubuntu && useradd -u 1001 -g ubuntu -m -s /bin/bash ubuntu
 USER ubuntu
 WORKDIR /home/ubuntu
 
-# Install Vibe CLI and core Python packages
-RUN pip install --user --break-system-packages \
-    mistral-vibe \
-    llama-index \
-    llama-index-llm-mistralai \
-    llama-index-embeddings-mistralai \
-    llama-index-vector-stores-qdrant \
-    qdrant-client \
-    fastapi \
-    "uvicorn[standard]" \
-    streamlit \
-    python-multipart \
-    pypdf \
-    python-dotenv \
-    pytest \
-    pytest-asyncio \
-    pytest-cov \
-    ruff \
-    black \
-    mypy \
-    langfuse
-
 RUN mkdir -p /home/ubuntu/.vibe/skills
 
 ENV PATH="/home/ubuntu/.local/bin:$PATH"
