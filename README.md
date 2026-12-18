@@ -1,0 +1,84 @@
+# FinDoc RAG
+
+Financial Document Intelligence for Factory Operations — a portfolio-grade RAG system built with the Mistral stack.
+
+## Overview
+
+FinDoc RAG enables factory managers and financial analysts to query financial documents (invoices, purchase orders, expense reports) using natural language. Built as a portfolio piece showcasing advanced AI engineering skills.
+
+## Stack
+
+| Layer | Technology |
+|-------|-----------|
+| OCR | Mistral OCR API |
+| LLM | Mistral Large (API) |
+| Embeddings | Mistral Embed (API) |
+| Orchestration | LlamaIndex |
+| Vector DB | Qdrant |
+| Reranker | bge-reranker-large (self-hosted) |
+| Frontend | Streamlit |
+| Observability | Langfuse |
+| Deployment | Docker Compose + HuggingFace Spaces |
+
+## Quick Start
+
+```bash
+# Clone and enter directory
+cd finDoc-rag
+
+# Copy environment file and add your Mistral API key
+cp .env.example .env
+# Edit .env and set MISTRAL_API_KEY
+
+# Start infrastructure (Qdrant, reranker, Langfuse)
+docker compose up -d
+
+# Start the API
+uvicorn src.api.main:app --reload --port 8000
+
+# Start the UI (in another terminal)
+streamlit run src/ui/app.py
+```
+
+Open http://localhost:8501 to use the application.
+
+## Development
+
+This project uses a devcontainer for consistent development environments:
+
+```bash
+devcontainer up --workspace-folder .
+devcontainer exec --workspace-folder . bash
+```
+
+## Project Structure
+
+```
+finDoc-rag/
+├── .devcontainer/          # Devcontainer configuration
+├── docs/
+│   ├── specs/              # Technical specifications
+│   ├── decisions/          # Design decision records
+│   └── tickets/            # Implementation tickets
+├── src/
+│   ├── api/                # FastAPI routes
+│   ├── ingestion/          # OCR + chunking + embedding
+│   ├── retrieval/          # Hybrid search + reranking
+│   ├── generation/         # Mistral Large integration
+│   ├── evaluation/         # RAGAS + custom metrics
+│   └── ui/                 # Streamlit app
+├── tests/                  # Test suite
+├── evaluations/            # Evaluation scripts and golden sets
+├── data/                   # Document storage
+└── docker-compose.yml      # Infrastructure services
+```
+
+## Documentation
+
+- [Technical Spec](docs/specs/2026-12-18-findoc-rag-mvp.md)
+- [Design Decisions](docs/decisions/2026-12-18-grilling-summary.md)
+- [Implementation Tickets](docs/tickets/)
+
+## License
+
+MIT

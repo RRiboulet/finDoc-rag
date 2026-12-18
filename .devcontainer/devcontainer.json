@@ -1,0 +1,51 @@
+{
+  "name": "FinDoc RAG",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "context": ".."
+  },
+  "remoteUser": "ubuntu",
+  "updateRemoteUserUID": true,
+  "workspaceFolder": "/workspaces/finDoc-rag",
+  "workspaceMount": "source=${localWorkspaceFolder},target=/workspaces/finDoc-rag,type=bind",
+  "postCreateCommand": "pip install -e . && cp -r /tmp/vibe-skills/* ~/.vibe/skills/ 2>/dev/null; cp /tmp/vibe-agents.md ~/.vibe/AGENTS.md 2>/dev/null; echo 'Devcontainer ready'",
+  "postStartCommand": "echo 'FinDoc RAG devcontainer started'",
+  "forwardPorts": [8000, 8501, 6333, 3000, 8001],
+  "portsAttributes": {
+    "8000": { "label": "FastAPI", "onAutoForward": "notify" },
+    "8501": { "label": "Streamlit", "onAutoForward": "openBrowser" },
+    "6333": { "label": "Qdrant", "onAutoForward": "silent" },
+    "3000": { "label": "Langfuse", "onAutoForward": "notify" },
+    "8001": { "label": "Reranker", "onAutoForward": "silent" }
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-python.python",
+        "ms-python.vscode-pylance",
+        "charliermarsh.ruff",
+        "ms-azuretools.vscode-docker"
+      ],
+      "settings": {
+        "python.defaultInterpreterPath": "/usr/local/bin/python",
+        "python.linting.enabled": true,
+        "python.linting.ruffEnabled": true,
+        "python.formatting.provider": "black",
+        "editor.formatOnSave": true
+      }
+    }
+  },
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {
+      "version": "latest",
+      "dockerDashComposeVersion": "v2"
+    },
+    "ghcr.io/devcontainers/features/git:1": {
+      "version": "latest"
+    }
+  },
+  "remoteEnv": {
+    "PYTHONPATH": "/workspaces/finDoc-rag/src",
+    "MISTRAL_API_KEY": "${localEnv:MISTRAL_API_KEY}"
+  }
+}
