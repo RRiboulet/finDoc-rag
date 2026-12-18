@@ -1,12 +1,12 @@
 ---
-status: ready
+status: in_progress
 blocked-by: []
 ---
 
 # 01: Devcontainer + Project Scaffold
 
 **Blocked by:** None (can start immediately)
-**Status:** ready
+**Status:** in_progress — files committed, devcontainer build running in background
 
 ## What to build
 
