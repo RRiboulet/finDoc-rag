@@ -8,6 +8,9 @@
   "updateRemoteUserUID": true,
   "workspaceFolder": "/workspaces/finDoc-rag",
   "workspaceMount": "source=${localWorkspaceFolder},target=/workspaces/finDoc-rag,type=bind",
+  "mounts": [
+    "source=/var/run/docker.sock,target=/var/run/docker.sock,type=bind"
+  ],
   "postCreateCommand": "pip install --user --break-system-packages torch --index-url https://download.pytorch.org/whl/cpu && pip install --user --break-system-packages sentence-transformers ragas && pip install -e . && echo 'Devcontainer ready'",
   "postStartCommand": "echo 'FinDoc RAG devcontainer started'",
   "forwardPorts": [8000, 8501, 6333, 3000, 8001],
@@ -33,15 +36,6 @@
         "python.formatting.provider": "black",
         "editor.formatOnSave": true
       }
-    }
-  },
-  "features": {
-    "ghcr.io/devcontainers/features/docker-in-docker:2": {
-      "version": "latest",
-      "dockerDashComposeVersion": "v2"
-    },
-    "ghcr.io/devcontainers/features/git:1": {
-      "version": "latest"
     }
   },
   "remoteEnv": {
