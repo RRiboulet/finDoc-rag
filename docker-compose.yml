@@ -1,0 +1,165 @@
+# FinDoc RAG — supporting infrastructure (spec behavior B7, ticket 02).
+#
+# One command starts the full stack:
+#   cp .env.example .env    # set secrets + MISTRAL_API_KEY
+#   docker compose up -d
+#
+# Services:
+#   qdrant    vector DB            http://localhost:6333  (dashboard: /dashboard)
+#   reranker  bge cross-encoder    http://localhost:8001  (TEI: /health, /rerank)
+#   langfuse  observability UI      http://localhost:3000  (v2 line, Postgres backend)
+#   db        PostgreSQL for Langfuse (internal only, no published port)
+#
+# Ports are published on 127.0.0.1 only (headless-host rule).
+#
+# Devcontainer connectivity: the devcontainer shares the host Docker daemon,
+# so these are *sibling* containers and the devcontainer is not on this
+# network by default. After `up`, run ./scripts/connect-devcontainer.sh once
+# to attach it; the app then reaches services by name (qdrant:6333 etc.).
+# See docs/tickets/02-docker-infrastructure.md for the design rationale.
+
+name: findoc-rag
+
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.20.4
+    container_name: findoc-qdrant
+    ports:
+      - "127.0.0.1:6333:6333" # REST API + dashboard (gRPC 6334 stays internal)
+    volumes:
+      - qdrant_data:/qdrant/storage
+    networks:
+      - findoc-net
+    # Qdrant image has bash but no curl/wget: HTTP probe via bash /dev/tcp.
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          bash -c 'exec 3<>/dev/tcp/127.0.0.1/6333;
+          printf "GET /healthz HTTP/1.0\r\n\r\n" >&3;
+          head -c 12 <&3 | grep -q 200'
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    restart: unless-stopped
+
+  reranker:
+    # TEI publishes per-arch CPU tags: the multi-arch `cpu-1.10.1` tag is
+    # amd64-only, so this host (aarch64) uses `cpu-arm64-1.10.1`.
+    # On an x86_64 machine set RERANKER_IMAGE=ghcr.io/huggingface/text-embeddings-inference:cpu-1.10.1
+    image: ${RERANKER_IMAGE:-ghcr.io/huggingface/text-embeddings-inference:cpu-arm64-1.10.1}
+    container_name: findoc-reranker
+    # TEI auto-detects BAAI/bge-reranker-* as a reranker (sequence
+    # classification) model and serves POST /rerank plus GET /health.
+    # First start downloads the model into reranker_cache (named volume),
+    # so subsequent starts are fast and restarts keep the cache.
+    command: >-
+      --model-id ${RERANKER_MODEL_ID:-BAAI/bge-reranker-large}
+      --port 8001
+      --hostname 0.0.0.0
+      --json-output
+    environment:
+      HF_HOME: /data
+    ports:
+      - "127.0.0.1:8001:8001"
+    volumes:
+      - reranker_cache:/data
+    networks:
+      - findoc-net
+    healthcheck:
+      # TEI image has bash but no curl/wget: HTTP probe via bash /dev/tcp.
+      test:
+        - CMD-SHELL
+        - >-
+          bash -c 'exec 3<>/dev/tcp/127.0.0.1/8001;
+          printf "GET /health HTTP/1.0\r\n\r\n" >&3;
+          head -c 12 <&3 | grep -q 200'
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      # First start includes the model download (~2.2GB for -large over a
+      # slow link); the port only opens once the model is loaded.
+      start_period: 900s
+    restart: unless-stopped
+
+  db:
+    image: postgres:16.16-alpine
+    container_name: findoc-db
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-langfuse}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    networks:
+      - findoc-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    restart: unless-stopped
+    # No published port: only Langfuse needs Postgres.
+
+  langfuse:
+    image: langfuse/langfuse:2.95
+    container_name: findoc-langfuse
+    # Langfuse v2 line: single container + PostgreSQL backend. Chosen over
+    # v3/v4 (which need ClickHouse + Redis + MinIO, >=9GB RAM) because this
+    # host has 11GB RAM / 2 CPUs; pairs with Python SDK pinned to v2.x
+    # (SDK v5 requires server v4). See ticket 02 design notes.
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-langfuse}
+      NEXTAUTH_URL: http://localhost:3000
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET:?NEXTAUTH_SECRET must be set in .env}
+      SALT: ${LANGFUSE_SALT:?LANGFUSE_SALT must be set in .env}
+      TELEMETRY_ENABLED: "false"
+      # Auto-provision admin user + org/project + API keys on start
+      # (Langfuse v2.95 LANGFUSE_INIT_* seed, runs at every boot and is
+      # idempotent — verified against the 2.95.11 image: the seed is
+      # gated on the *_ID variables, names alone do nothing).
+      # The app uses the project keys below for tracing.
+      LANGFUSE_INIT_ORG_ID: ${LANGFUSE_INIT_ORG_ID:-findoc-rag-org}
+      LANGFUSE_INIT_ORG_NAME: ${LANGFUSE_INIT_ORG_NAME:-findoc-rag}
+      LANGFUSE_INIT_PROJECT_ID: ${LANGFUSE_INIT_PROJECT_ID:-findoc-rag-mvp}
+      LANGFUSE_INIT_PROJECT_NAME: ${LANGFUSE_INIT_PROJECT_NAME:-findoc-rag-mvp}
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-pk-lf-test}
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-sk-lf-test}
+      LANGFUSE_INIT_USER_EMAIL: ${LANGFUSE_INIT_USER_EMAIL:-admin@findoc-rag.local}
+      LANGFUSE_INIT_USER_NAME: ${LANGFUSE_INIT_USER_NAME:-admin}
+      LANGFUSE_INIT_USER_PASSWORD: ${LANGFUSE_INIT_USER_PASSWORD:?LANGFUSE_INIT_USER_PASSWORD must be set in .env}
+    networks:
+      - findoc-net
+    healthcheck:
+      # Langfuse v2.95 image ships wget (no curl). Two v2 quirks found
+      # empirically on 2.95.11: the health endpoint is /api/public/health
+      # (/api/health 404s on v2), and the entrypoint binds Next.js to the
+      # container's eth0 IP, not localhost — so probe via $(hostname -i).
+      test:
+        - CMD-SHELL
+        - >-
+          wget -q -O /dev/null
+          http://$(hostname -i):3000/api/public/health || exit 1
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 60s
+    restart: unless-stopped
+
+networks:
+  findoc-net:
+    # Explicit name so the devcontainer can be attached to it by a stable,
+    # well-known name (see scripts/connect-devcontainer.sh).
+    name: findoc-rag-net
+
+volumes:
+  qdrant_data:
+  reranker_cache:
+  pg_data:

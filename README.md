@@ -46,8 +46,15 @@ cd finDoc-rag
 cp .env.example .env
 # Edit .env and set MISTRAL_API_KEY
 
-# Start infrastructure (Qdrant, reranker, Langfuse)
+# Start infrastructure (Qdrant, reranker, Langfuse + Postgres)
 docker compose up -d
+
+# If the app runs inside the devcontainer (default workflow), attach it to
+# the compose network once so it can reach services by name:
+./scripts/connect-devcontainer.sh
+
+# Note: the reranker's first start downloads the bge-reranker model
+# (~2.2GB) into a named volume; later starts are fast.
 
 # Start the API
 uvicorn src.api.main:app --reload --port 8000
