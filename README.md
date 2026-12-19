@@ -46,8 +46,12 @@ cd finDoc-rag
 # this host has more than one login user), and fill in the values
 cp .env.example .env
 chmod 600 .env
-# Edit .env: set MISTRAL_API_KEY and generate the infrastructure secrets
-# (see the comments in .env.example — incl. real Langfuse project keys)
+# Edit .env: fill in every empty secret (compose refuses to start while
+# any is empty) — see the generation commands in .env.example.
+# NOTE on MISTRAL_API_KEY: inside the devcontainer the key does NOT come
+# from .env — it is delivered from the HOST environment via remoteEnv
+# (~/.config/devc/env on this host; see ticket 02 notes). .env's
+# MISTRAL_API_KEY is only used when running the app directly on the host.
 
 # Start infrastructure (Qdrant, reranker, Langfuse + Postgres)
 # NOTE: the compose stack assumes a SINGLE checkout of this repo on the

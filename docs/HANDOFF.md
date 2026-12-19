@@ -1,3 +1,10 @@
+> **SUPERSEDED (2026-12-19):** this document describes the pre-8332224
+> vibe-in-container model and pre-ticket-02 state (old container names,
+> langfuse 5.3.0, "next: ticket 02"). Current authoritative state:
+> `docs/tickets/02-docker-infrastructure.md` (done, incl. design decisions,
+> review remediations and recorded host-owner security decisions) and the
+> session handoffs in `~/.agent/handoffs/`. Kept for history only.
+
 # Handoff — FinDoc RAG Implementation
 
 **Last updated:** 2026-12-18 (end of session)
