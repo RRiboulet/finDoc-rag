@@ -200,15 +200,26 @@ empirical claim in this ticket reproduced. Findings and dispositions:
   to `""` when the host env lacks the key, and python-dotenv
   (`override=False`) will not replace an existing-empty var.
 
-**Pending host-owner decisions (raised to the user, not fixed unilaterally):**
-- Host `ubuntu` is a member of gid 988 (docker) — root-equivalent on the
-  host, contradicting the previously-assumed invariant. Pre-existing
-  (`/etc/group` mtime 2026-11-01, predates this repo's work); the host
-  workflow (devc, compose on host) currently depends on it. Remediation is a
-  host-config decision.
-- `MISTRAL_API_KEY` was disclosed into a session transcript by a reviewer
-  tooling bug; rotation requires generating a new key in the Mistral console
-  and updating `~/.config/devc/env` (user action).
+**Host-owner decisions (made 2026-12-19, recorded so they are not relitigated
+every session):**
+- **Docker group membership — accepted + documented.** Host `ubuntu` is a
+  member of gid 988 (docker), i.e. root-equivalent on the host (any process
+  running as ubuntu can `docker run -v /:/h --rm alpine chroot /h bash`).
+  Pre-existing (`/etc/group` mtime 2026-11-01, predates this repo's work);
+  an earlier handoff note claiming ubuntu was "correctly denied" the socket
+  group was factually wrong. Decision: keep the membership for workflow
+  continuity during the MVP window (devc, compose-on-host and all tooling
+  depend on it) and revisit after the demo — candidate remediations:
+  passwordless-sudo docker wrapper or rootless Docker. Risk amplifier: a
+  second login user (`opc`) exists on the host; `.env` is now mode 600 to
+  limit what that account can read.
+- **MISTRAL_API_KEY transcript exposure — risk accepted.** A reviewer
+  tooling bug printed the live key into a session transcript (host-local
+  logs only). Decision: do not rotate; rationale: exposure limited to
+  transcripts on this host and the API window ends 2026-12-23. If the
+  transcript ever leaves the host, rotate the key in the Mistral console
+  and update `~/.config/devc/env` (devcontainer picks it up via remoteEnv
+  on next recreate).
 
 ## Spec conformance note
 
