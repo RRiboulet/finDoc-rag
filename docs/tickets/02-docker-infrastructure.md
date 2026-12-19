@@ -106,8 +106,9 @@ The v2.95.11 seed (runs at every boot, idempotent upserts) is **gated on the
 the `*_NAME` variables does nothing (verified by reading the image's seed
 code and testing). Compose therefore sets the full set: org/project IDs +
 names, project public/secret keys, and the admin user
-(email/name/password). Verified: `curl -u pk-lf-test:sk-lf-test
-/api/public/projects` returns the provisioned project.
+(email/name/password). The project keys are **required** (`:?` guards, no
+defaults) — generate real ones per `.env.example`. Verified: project
+retrievable via `/api/public/projects` with the provisioned keys.
 
 ## Validation
 
@@ -150,6 +151,70 @@ curl http://localhost:6333/collections
   2.60.10 → visible via `GET /api/public/traces` with provisioned keys.
 - First-start note: the reranker downloads `bge-reranker-large` (~2.2 GB ONNX)
   into the `reranker_cache` volume on first `up` (health check `start_period`
-  is 900 s to accommodate this); subsequent starts are fast.
+  is 1800 s to accommodate this); subsequent starts are fast.
 
-Covers spec behaviors: **B7** (Docker Compose one-command startup), **Constraints** (infrastructure)
+## Review remediations (2026-12-19, three independent reviewers: security / implementation / regression)
+
+All three reviewers ran read-only probes against the live stack; every
+empirical claim in this ticket reproduced. Findings and dispositions:
+
+**Fixed in code (commit following this section):**
+- `pyproject.toml` now enforces `langfuse>=2.0.0,<3` — previously the v2 pin
+  existed only in `devcontainer.json`, so any fresh resolve/upgrade (CI, HF
+  Spaces, `pip install -e . --upgrade`) would silently install SDK v5, which
+  cannot talk to the v2 server.
+- Langfuse project keys are now `:?`-required in compose (no defaults); the
+  live `.env` keys were rotated from the repo-committed `pk-lf-test`/
+  `sk-lf-test` defaults, which the live server accepted (proven 200 vs 401).
+- `scripts/connect-devcontainer.sh` hardened: Docker-daemon pre-flight with
+  an honest error (previously a socket permission error was misreported as
+  "network does not exist"), symlink-safe repo-root resolution, fixed-string
+  network match (`grep -qF`; the name was treated as a regex), multi-match
+  label discovery now fails loudly instead of `head -1`, and auto-discovered
+  containers are verified against the finDoc-rag image name.
+- Langfuse image patch-pinned to `2.95.11` (was floating `2.95`); reranker
+  first-start grace raised 900 s → 1800 s (≈35 min total, tolerates ~1 MB/s
+  links); `.env` documented as `chmod 600` (was mode 644, readable by the
+  second host user `opc`; live file fixed); README quick-start no longer
+  presents unrunnable app commands as runnable; single-checkout assumption
+  documented in compose header + README.
+- `POSTGRES_PASSWORD` rotated (it was disclosed into a session transcript by
+  a reviewer tooling bug): `ALTER USER` in the database + `.env` update +
+  stack recreate; old default Langfuse API key row deleted from `api_keys`.
+
+**Accepted / documented risks (not fixable in this repo):**
+- **Local-user isolation:** 127.0.0.1 publishing blocks remote networks but
+  NOT local host users — any local user can reach Qdrant/TEI/Langfuse via
+  container bridge IPs (172.20.0.x), where Qdrant and TEI have no auth, and
+  Postgres accepts TCP on its bridge IP despite having no published port.
+  Inherent Docker bridge behavior; acceptable only while local users are
+  trusted. Mitigations if that changes: Qdrant API key, TEI `--api-key`,
+  iptables rules.
+- **`ragas[tracing]` trap:** the ragas optional `tracing` extra requires
+  `langfuse>=3.2.4`, which is incompatible with the v2 server. Later tickets
+  needing RAGAS tracing (B5/B6) must use ragas WITHOUT the tracing extra, or
+  revisit the Langfuse version decision (needs bigger hardware for v4).
+- **Secrets visible in `docker inspect` / `compose config` stdout** —
+  inherent to env-based config; docker access already equals host root.
+- **Latent (pre-existing, ticket 01):** `remoteEnv.MISTRAL_API_KEY` resolves
+  to `""` when the host env lacks the key, and python-dotenv
+  (`override=False`) will not replace an existing-empty var.
+
+**Pending host-owner decisions (raised to the user, not fixed unilaterally):**
+- Host `ubuntu` is a member of gid 988 (docker) — root-equivalent on the
+  host, contradicting the previously-assumed invariant. Pre-existing
+  (`/etc/group` mtime 2026-11-01, predates this repo's work); the host
+  workflow (devc, compose on host) currently depends on it. Remediation is a
+  host-config decision.
+- `MISTRAL_API_KEY` was disclosed into a session transcript by a reviewer
+  tooling bug; rotation requires generating a new key in the Mistral console
+  and updating `~/.config/devc/env` (user action).
+
+## Spec conformance note
+
+AC8 ("`docker compose up` starts all services — **app**, Qdrant, reranker,
+Langfuse — with no manual configuration") is only partially covered by this
+ticket, by design: the app service lands in later tickets, and first-run
+requires `.env` secret generation plus one `connect-devcontainer.sh` run.
+This ticket completes the **infrastructure portion of B7**; AC8 as written
+remains open for the app tickets.

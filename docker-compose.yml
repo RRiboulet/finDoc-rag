@@ -10,7 +10,16 @@
 #   langfuse  observability UI      http://localhost:3000  (v2 line, Postgres backend)
 #   db        PostgreSQL for Langfuse (internal only, no published port)
 #
-# Ports are published on 127.0.0.1 only (headless-host rule).
+# Ports are published on 127.0.0.1 only (headless-host rule: no exposure to
+# remote networks). NOTE (review 2026-12-19): loopback binding does NOT
+# isolate local host users — any local user can reach the services via their
+# container bridge IPs (172.20.0.x), where Qdrant/TEI have no auth. Treat
+# this stack as trusted-local-users-only; see ticket 02 security notes.
+#
+# SINGLE-CHECKOUT ASSUMPTION: the project name, container names and network
+# name below are fixed, so only ONE checkout of this repo may run the stack
+# on a given Docker daemon (a second clone would collide on names, and its
+# `docker compose down` could match this project's containers by label).
 #
 # Devcontainer connectivity: the devcontainer shares the host Docker daemon,
 # so these are *sibling* containers and the devcontainer is not on this
@@ -78,9 +87,11 @@ services:
       interval: 10s
       timeout: 5s
       retries: 30
-      # First start includes the model download (~2.2GB for -large over a
-      # slow link); the port only opens once the model is loaded.
-      start_period: 900s
+      # First start includes the model download (~2.2GB for -large); the
+      # port only opens once the model is loaded. Grace = start_period +
+      # interval*retries = 1800s + 300s ≈ 35 min, i.e. tolerates links down
+      # to ~1 MB/s (review 2026-12-19: 900s was only ~20 min ≈ 1.8 MB/s).
+      start_period: 1800s
     restart: unless-stopped
 
   db:
@@ -104,7 +115,10 @@ services:
     # No published port: only Langfuse needs Postgres.
 
   langfuse:
-    image: langfuse/langfuse:2.95
+    # Patch-pinned like every other image (2.95 was a floating minor tag;
+    # 2.95.11 is the exact version all healthcheck quirks below were
+    # verified against).
+    image: langfuse/langfuse:2.95.11
     container_name: findoc-langfuse
     # Langfuse v2 line: single container + PostgreSQL backend. Chosen over
     # v3/v4 (which need ClickHouse + Redis + MinIO, >=9GB RAM) because this
@@ -116,6 +130,9 @@ services:
     ports:
       - "127.0.0.1:3000:3000"
     environment:
+      # POSTGRES_PASSWORD is interpolated raw into this URL: keep it
+      # hex-only (openssl rand -hex) — URL-special characters (@ / : # %)
+      # would produce an unparseable URL (review 2026-12-19).
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-langfuse}
       NEXTAUTH_URL: http://localhost:3000
       NEXTAUTH_SECRET: ${NEXTAUTH_SECRET:?NEXTAUTH_SECRET must be set in .env}
@@ -125,13 +142,16 @@ services:
       # (Langfuse v2.95 LANGFUSE_INIT_* seed, runs at every boot and is
       # idempotent — verified against the 2.95.11 image: the seed is
       # gated on the *_ID variables, names alone do nothing).
-      # The app uses the project keys below for tracing.
       LANGFUSE_INIT_ORG_ID: ${LANGFUSE_INIT_ORG_ID:-findoc-rag-org}
       LANGFUSE_INIT_ORG_NAME: ${LANGFUSE_INIT_ORG_NAME:-findoc-rag}
       LANGFUSE_INIT_PROJECT_ID: ${LANGFUSE_INIT_PROJECT_ID:-findoc-rag-mvp}
       LANGFUSE_INIT_PROJECT_NAME: ${LANGFUSE_INIT_PROJECT_NAME:-findoc-rag-mvp}
-      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-pk-lf-test}
-      LANGFUSE_INIT_PROJECT_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-sk-lf-test}
+      # Project keys are REQUIRED (no defaults): the repo-committed example
+      # values must never go live (review 2026-12-19: default
+      # pk-lf-test/sk-lf-test were accepted by the live server). Generate
+      # real ones — see .env.example.
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:?LANGFUSE_PUBLIC_KEY must be set in .env to a real generated key}
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: ${LANGFUSE_SECRET_KEY:?LANGFUSE_SECRET_KEY must be set in .env to a real generated key}
       LANGFUSE_INIT_USER_EMAIL: ${LANGFUSE_INIT_USER_EMAIL:-admin@findoc-rag.local}
       LANGFUSE_INIT_USER_NAME: ${LANGFUSE_INIT_USER_NAME:-admin}
       LANGFUSE_INIT_USER_PASSWORD: ${LANGFUSE_INIT_USER_PASSWORD:?LANGFUSE_INIT_USER_PASSWORD must be set in .env}

@@ -42,28 +42,37 @@ devcontainer up --workspace-folder . --image ghcr.io/rriboulet/findoc-rag:latest
 git clone https://github.com/RRiboulet/finDoc-rag.git
 cd finDoc-rag
 
-# Copy environment file and add your Mistral API key
+# Copy environment file, restrict its permissions (it holds live secrets;
+# this host has more than one login user), and fill in the values
 cp .env.example .env
-# Edit .env and set MISTRAL_API_KEY
+chmod 600 .env
+# Edit .env: set MISTRAL_API_KEY and generate the infrastructure secrets
+# (see the comments in .env.example — incl. real Langfuse project keys)
 
 # Start infrastructure (Qdrant, reranker, Langfuse + Postgres)
+# NOTE: the compose stack assumes a SINGLE checkout of this repo on the
+# Docker daemon (fixed project/container/network names).
 docker compose up -d
 
 # If the app runs inside the devcontainer (default workflow), attach it to
-# the compose network once so it can reach services by name:
+# the compose network once so it can reach services by name.
+# Run this ON THE HOST (inside the devcontainer the docker socket is denied):
 ./scripts/connect-devcontainer.sh
 
 # Note: the reranker's first start downloads the bge-reranker model
 # (~2.2GB) into a named volume; later starts are fast.
 
+# --- App code lands in later tickets; these do not run yet: ---
 # Start the API
-uvicorn src.api.main:app --reload --port 8000
-
+# uvicorn src.api.main:app --reload --port 8000
 # Start the UI (in another terminal)
-streamlit run src/ui/app.py
+# streamlit run src/ui/app.py
 ```
 
-Open http://localhost:8501 to use the application.
+Once the app tickets land, open http://localhost:8501 to use the application.
+The infrastructure endpoints available today: Qdrant dashboard at
+http://localhost:6333/dashboard, reranker at http://localhost:8001,
+Langfuse UI at http://localhost:3000.
 
 ## Development
 
