@@ -32,8 +32,6 @@ RUN groupadd -g 1001 ubuntu && useradd -u 1001 -g ubuntu -m -s /bin/bash ubuntu
 USER ubuntu
 WORKDIR /home/ubuntu
 
-RUN mkdir -p /home/ubuntu/.vibe/skills
-
 ENV PATH="/home/ubuntu/.local/bin:$PATH"
 ENV PYTHONUNBUFFERED=1
 
