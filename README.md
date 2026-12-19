@@ -2,6 +2,9 @@
 
 Financial Document Intelligence for Factory Operations — a portfolio-grade RAG system built with the Mistral stack.
 
+**Repository:** https://github.com/RRiboulet/finDoc-rag
+**Docker Image:** `ghcr.io/rriboulet/findoc-rag:latest`
+
 ## Overview
 
 FinDoc RAG enables factory managers and financial analysts to query financial documents (invoices, purchase orders, expense reports) using natural language. Built as a portfolio piece showcasing advanced AI engineering skills.
@@ -22,8 +25,21 @@ FinDoc RAG enables factory managers and financial analysts to query financial do
 
 ## Quick Start
 
+### Option A: Use the pre-built devcontainer image
+
+```bash
+# Pull the image
+docker pull ghcr.io/rriboulet/findoc-rag:latest
+
+# Or use with devcontainer CLI
+devcontainer up --workspace-folder . --image ghcr.io/rriboulet/findoc-rag:latest
+```
+
+### Option B: Build from source
+
 ```bash
 # Clone and enter directory
+git clone https://github.com/RRiboulet/finDoc-rag.git
 cd finDoc-rag
 
 # Copy environment file and add your Mistral API key
