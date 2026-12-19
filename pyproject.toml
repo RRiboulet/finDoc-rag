@@ -6,7 +6,7 @@ readme = "README.md"
 requires-python = ">=3.12"
 license = {text = "MIT"}
 authors = [
-    {name = "Your Name", email = "you@example.com"}
+    {name = "Ronan Riboulet", email = "ronan.riboulet@gmail.com"}
 ]
 dependencies = [
     "llama-index>=0.10.0",
