@@ -54,6 +54,7 @@ chmod 600 .env
 # MISTRAL_API_KEY is only used when running the app directly on the host.
 
 # Start infrastructure (Qdrant, reranker, Langfuse + Postgres)
+# Run this ON THE HOST (inside the devcontainer the docker socket is denied).
 # NOTE: the compose stack assumes a SINGLE checkout of this repo on the
 # Docker daemon (fixed project/container/network names).
 docker compose up -d
@@ -62,6 +63,18 @@ docker compose up -d
 # the compose network once so it can reach services by name.
 # Run this ON THE HOST (inside the devcontainer the docker socket is denied):
 ./scripts/connect-devcontainer.sh
+
+# Teardown (review 2026-12-20): while the devcontainer is running and
+# attached, `down` cannot remove the findoc-rag-net network (active
+# endpoints) and errors — benign: after `up` the devcontainer is still
+# attached, so no script re-run is needed UNLESS the network was actually
+# removed (a stopped devcontainer has no active endpoint, so `down` can
+# remove it — re-run the script after `up` in that case). For a clean
+# teardown, disconnect first (run on the host, from the repo root; find the
+# container name via its label):
+#   docker ps --filter label=devcontainer.local_folder="$PWD" --format '{{.Names}}'
+#   docker network disconnect findoc-rag-net <devcontainer>
+#   docker compose down
 
 # Note: the reranker's first start downloads the bge-reranker model
 # (~2.2GB) into a named volume; later starts are fast.

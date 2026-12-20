@@ -51,8 +51,15 @@ host/user access; and `scripts/connect-devcontainer.sh` (idempotent) attaches
 the devcontainer to `findoc-rag-net` once, after which the app reaches
 services by name (`qdrant:6333`, `reranker:8001`, `langfuse:3000`).
 `.env.example` defaults to service names and documents the localhost
-alternatives for host-run apps. Re-run the script after `docker compose down`
-+ `up` (down removes the network) or a devcontainer rebuild.
+alternatives for host-run apps. Re-run the script after a devcontainer
+rebuild, or after `docker compose down` + `up` **if the network was actually
+removed**. (Review 2026-12-20: the earlier "down removes the network" wording
+was wrong while the devcontainer is attached — Docker refuses to remove a
+network with active endpoints, so `down` errors but the network survives with
+the devcontainer still attached, and after `up` no re-run is needed. For a
+clean teardown, disconnect first — find the container name via its label
+(`docker ps --filter label=devcontainer.local_folder=<repo path>`), then:
+`docker network disconnect findoc-rag-net <devcontainer>`).
 
 ### 2. Host is aarch64 — image tags chosen accordingly
 
@@ -220,6 +227,66 @@ every session):**
   transcript ever leaves the host, rotate the key in the Mistral console
   and update `~/.config/devc/env` (devcontainer picks it up via remoteEnv
   on next recreate).
+
+## Review round 2 (2026-12-20 — three fresh reviewers: implementation / security / regression, plus a verification pass with command access)
+
+All round-1 remediations re-verified present. New findings and dispositions
+(findings are as reported by the round-1/round-2 reviewers — static analysis
+unless a probe result is cited):
+
+**Fixed in this round (docs only — no compose or script behavior changed):**
+- Teardown documentation corrected (design decision 1 above, connect-script
+  header, README): `docker compose down` cannot remove `findoc-rag-net` while
+  the devcontainer is attached (verified live: the devcontainer is an active
+  endpoint; Docker refuses network removal with active endpoints).
+- Ticket 09's validation snippet no longer exports the rotated `pk-lf-test` /
+  `sk-lf-test` example keys or `LANGFUSE_HOST=http://localhost:3000`; it now
+  points at `.env` and labels each step host vs devcontainer (remaining
+  `localhost` references are labeled host-only or inside-devcontainer).
+- `.env.example` key-generation hint now uses `echo` wrappers — the previous
+  hint was bare shell syntax inside a dotenv comment, which pastes as a
+  constant, guessable "secret" that still satisfies the `:?` guards.
+- README quick-start marks `docker compose up -d` as host-only and documents
+  the clean teardown path.
+- Ticket 01 carries a superseded banner for the Vibe-related acceptance
+  criteria removed in `8332224`.
+
+**Secrets committed to `.env.example` in early ticket-02 commits (found in this round):**
+`94da5e7` shipped `.env.example` with non-placeholder values for
+`POSTGRES_PASSWORD`, `NEXTAUTH_SECRET`, `LANGFUSE_SALT` and
+`LANGFUSE_INIT_USER_PASSWORD`; `c589be9`/`afbb669` additionally carried
+`pk-lf-…`/`sk-lf-…` project-key values. All were emptied in `17dac6a` (HEAD
+is clean; `.env` itself was never tracked — verified), but those commits are
+on `origin/main` of the **public** GitHub repo, so the values are permanently
+in public history. Real secret values are deliberately not reproduced here.
+
+Rotation verified 2026-12-20 (read-only probes; values never printed):
+- `POSTGRES_PASSWORD`: old committed value **rejected** by the live database
+  over the scram-sha-256 path (wrong-password control also rejected, so the
+  test is valid; pg_hba applies `trust` only to local/127.0.0.1 connections
+  inside the container — bridge-IP connections still require the password);
+  the current `.env` value authenticates. Rotated.
+- Langfuse project keys: old committed pair gets **HTTP 401** from
+  `/api/public/projects`; the current `.env` pair gets **HTTP 200**. Rotated.
+- `NEXTAUTH_SECRET`, `LANGFUSE_SALT`, `LANGFUSE_INIT_USER_PASSWORD`: no
+  active probe available; hash comparison shows the committed values differ
+  from the current live `.env` (stack recreated with current values; the
+  Langfuse seed re-upserts the admin user at every boot). Treated as rotated —
+  if any was ever used outside this host, rotate it in the respective system.
+
+**Remaining low findings (accepted, not fixed):** connect-script
+process-substitution failure misreported as "no devcontainer found";
+pipefail + `grep -q` SIGPIPE race (unlikely at current output sizes); image
+check is a case-sensitive, label-spoofable glob (daemon access ≈ root
+anyway); compose `DATABASE_URL` uses bare `${POSTGRES_PASSWORD}`, coupled
+invisibly to the `:?` guard on another line; `:?` enforces presence, not key
+strength; SDK pin is a range (`>=2.0.0,<3`) outside the devcontainer's
+`==2.60.10`; reranker first-start grace totals ~2100 s vs ~2200 s needed at
+1 MB/s and `unhealthy` triggers no restart; no automated tests for the
+compose stack or connect script; `forwardPorts` entries for service ports
+are dead config (pre-existing, ticket 01); Langfuse healthcheck `hostname -i`
+breaks if the container ever joins a second network (latent); images pinned
+by tag, not digest.
 
 ## Spec conformance note
 
