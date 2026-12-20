@@ -39,21 +39,33 @@ n
 ## Validation
 
 ```bash
-# Start full stack including Langfuse
+# Start full stack including Langfuse — ON THE HOST
 docker compose up -d
 
-# Start API with Langfuse enabled
-export LANGFUSE_HOST=http://localhost:3000
-export LANGFUSE_PUBLIC_KEY=pk-lf-test
-export LANGFUSE_SECRET_KEY=sk-lf-test
+# Attach the devcontainer to the compose network once — ON THE HOST
+./scripts/connect-devcontainer.sh
+
+# Start API with Langfuse enabled — inside the devcontainer.
+# Credentials come from .env (see .env.example): LANGFUSE_HOST defaults to
+# http://langfuse:3000 (service name, reachable inside the devcontainer);
+# use http://localhost:3000 only when running the app directly on the host.
+# The app loads .env itself (python-dotenv, ticket 03 scope) — do NOT source
+# .env into the shell: that would export every secret to child processes and
+# override the remoteEnv-delivered MISTRAL_API_KEY inside the devcontainer
+# (review 2026-12-20).
+# Do NOT use the old pk-lf-test/sk-lf-test example keys — they were rotated
+# out in ticket 02's remediation (2026-12-19) and no longer authenticate
+# (review 2026-12-20: the old pair returns HTTP 401).
 uvicorn src.api.main:app --port 8000 &
 
-# Make some requests
+# Make some requests — from inside the devcontainer (the API runs there,
+# so localhost:8000 is correct here):
 curl -X POST http://localhost:8000/ingest -F "file=@tests/fixtures/sample_invoice.pdf"
 curl -X POST http://localhost:8000/query -H "Content-Type: application/json" -d '{"query": "test query"}'
 
-# Open Langfuse dashboard
-open http://localhost:3000
+# Open Langfuse dashboard — ON THE HOST (no GUI inside the headless
+# devcontainer; from inside it the dashboard is http://langfuse:3000):
+#   open http://localhost:3000
 # Verify traces appear with correct spans and metadata
 ```
 

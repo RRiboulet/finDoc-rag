@@ -19,8 +19,14 @@
 #   docker compose up -d          # first, so the network exists
 #   ./scripts/connect-devcontainer.sh
 #
-# Idempotent: safe to re-run. Re-run after `docker compose down` + `up`
-# (down removes the network) and after a devcontainer rebuild.
+# Idempotent: safe to re-run. Re-run after a devcontainer rebuild, or after
+# `docker compose down` + `up` IF the network was actually removed.
+# (Review 2026-12-20: while this devcontainer is attached, `down` cannot
+# remove the network — Docker refuses: active endpoints — so it errors but
+# the network survives with this container still attached, and no re-run is
+# needed after `up`. For a clean teardown, disconnect first (find the name
+# via: docker ps --filter label=devcontainer.local_folder=<repo path>):
+# `docker network disconnect findoc-rag-net <devcontainer>` before `down`.)
 #
 # Optional args:
 #   $1  network name         (default: findoc-rag-net)

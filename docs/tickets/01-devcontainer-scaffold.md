@@ -8,6 +8,14 @@ blocked-by: []
 **Blocked by:** None (can start immediately)
 **Status:** done — all 13 acceptance criteria verified 2026-12-18
 
+> **Superseded note (2026-12-20):** commit `8332224` removed Vibe from the
+> image and `postCreateCommand`. The Vibe-related acceptance criteria below
+> (`vibe --version`, `ls ~/.vibe/skills/`, `cat ~/.vibe/AGENTS.md`) no longer
+> apply on rebuilds; all other criteria are unaffected. Equally stale: the
+> Scope bullets mentioning Vibe/skills/AGENTS.md pre-installation and the
+> Vibe commands in the Validation snippet below. The "Vibe + skills" framing
+> in "What to build" and in the grilling-summary decision record is historical.
+
 ## What to build
 
 A fully functional devcontainer on the VPS that runs Vibe with all project skills, plus the initial project structure. After this ticket, all development happens inside the container.
