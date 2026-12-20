@@ -39,6 +39,7 @@ dev = [
     "ruff>=0.1.0",
     "black>=24.0.0",
     "mypy>=1.8.0",
+    "fpdf2>=2.7.0",
 ]
 
 [build-system]
