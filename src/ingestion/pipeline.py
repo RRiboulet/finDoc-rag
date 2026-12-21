@@ -70,7 +70,7 @@ def _validate_pdf(pdf_bytes: bytes) -> None:
     try:
         reader = PdfReader(io.BytesIO(pdf_bytes))
         _ = len(reader.pages)  # Force page tree parsing
-    except (PdfReadError, Exception) as e:
+    except PdfReadError as e:
         raise InvalidPDFError(f"File has PDF magic bytes but is corrupt or unparseable: {e}") from e
 
 

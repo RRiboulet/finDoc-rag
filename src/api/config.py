@@ -25,7 +25,8 @@ from pathlib import Path
 from dotenv import dotenv_values
 
 # Placeholder values that must never be accepted as real secrets.
-_PLACEHOLDER_VALUES = frozenset({"your_api_key_here", "changeme", "TODO", "xxx"})
+# All entries are lowercase — _is_placeholder() lowercases input before checking.
+_PLACEHOLDER_VALUES = frozenset({"your_api_key_here", "changeme", "todo", "xxx"})
 
 # Project root = parents[2] of this file: src/api/config.py -> src/api -> src -> root
 _PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -67,13 +68,26 @@ def _resolve_int(
     env: dict[str, str],
     file_values: dict[str, str],
     default: int,
+    *,
+    min_value: int | None = None,
+    max_value: int | None = None,
 ) -> int:
-    """Resolve an integer setting, raising ConfigurationError on bad values."""
+    """Resolve an integer setting with optional range validation.
+
+    Raises ConfigurationError on non-integer values or values outside
+    [min_value, max_value]. Range errors are caught at startup, not at
+    request time.
+    """
     raw = _resolve(key, env, file_values, str(default))
     try:
-        return int(raw)  # type: ignore[arg-type]
+        value = int(raw)  # type: ignore[arg-type]
     except (ValueError, TypeError) as e:
         raise ConfigurationError(f"{key} must be an integer, got {raw!r}") from e
+    if min_value is not None and value < min_value:
+        raise ConfigurationError(f"{key} must be >= {min_value}, got {value}")
+    if max_value is not None and value > max_value:
+        raise ConfigurationError(f"{key} must be <= {max_value}, got {value}")
+    return value
 
 
 @dataclass(frozen=True)
@@ -91,6 +105,7 @@ class Settings:
     top_k: int = 5
     chunk_size: int = 512
     chunk_overlap: int = 50
+    max_upload_bytes: int = 50 * 1024 * 1024  # 50 MB
 
 
 def load_settings(env_file: Path | None = None) -> Settings:
@@ -129,7 +144,7 @@ def load_settings(env_file: Path | None = None) -> Settings:
 
     # --- Qdrant ---
     qdrant_host = _resolve("QDRANT_HOST", env, file_values, "qdrant")
-    qdrant_port = _resolve_int("QDRANT_PORT", env, file_values, 6333)
+    qdrant_port = _resolve_int("QDRANT_PORT", env, file_values, 6333, min_value=1, max_value=65535)
     qdrant_collection = _resolve("QDRANT_COLLECTION", env, file_values, "finDoc_rag")
 
     # --- Model names ---
@@ -137,20 +152,32 @@ def load_settings(env_file: Path | None = None) -> Settings:
     embed_model = _resolve("EMBED_MODEL", env, file_values, "mistral-embed")
     llm_model = _resolve("LLM_MODEL", env, file_values, "mistral-large-latest")
 
-    # --- RAG parameters ---
-    top_k = _resolve_int("TOP_K", env, file_values, 5)
-    chunk_size = _resolve_int("CHUNK_SIZE", env, file_values, 512)
-    chunk_overlap = _resolve_int("CHUNK_OVERLAP", env, file_values, 50)
+    # --- RAG parameters (range-validated at startup, not request time) ---
+    embed_dimension = _resolve_int("EMBED_DIMENSION", env, file_values, 1024, min_value=1)
+    top_k = _resolve_int("TOP_K", env, file_values, 5, min_value=1, max_value=100)
+    chunk_size = _resolve_int("CHUNK_SIZE", env, file_values, 512, min_value=1)
+    chunk_overlap = _resolve_int("CHUNK_OVERLAP", env, file_values, 50, min_value=0)
+
+    if chunk_overlap >= chunk_size:
+        raise ConfigurationError(
+            f"CHUNK_OVERLAP ({chunk_overlap}) must be < CHUNK_SIZE ({chunk_size})"
+        )
+
+    max_upload_bytes = _resolve_int(
+        "MAX_UPLOAD_BYTES", env, file_values, 50 * 1024 * 1024, min_value=1
+    )
 
     return Settings(
         mistral_api_key=api_key,
-        qdrant_host=qdrant_host or "qdrant",
+        qdrant_host=qdrant_host,
         qdrant_port=qdrant_port,
-        qdrant_collection=qdrant_collection or "finDoc_rag",
-        ocr_model=ocr_model or "mistral-ocr-latest",
-        embed_model=embed_model or "mistral-embed",
-        llm_model=llm_model or "mistral-large-latest",
+        qdrant_collection=qdrant_collection,
+        ocr_model=ocr_model,
+        embed_model=embed_model,
+        llm_model=llm_model,
+        embed_dimension=embed_dimension,
         top_k=top_k,
         chunk_size=chunk_size,
         chunk_overlap=chunk_overlap,
+        max_upload_bytes=max_upload_bytes,
     )

@@ -1,4 +1,9 @@
-"""Shared pytest fixtures for the FinDoc RAG test suite."""
+"""Shared pytest fixtures for the FinDoc RAG test suite.
+
+All fixtures are hermetic — no real .env files, network calls, or external
+services are touched. API tests patch module-level dependencies in
+``src.api.main`` so that lifespan runs with mocks.
+"""
 
 from __future__ import annotations
 
@@ -11,12 +16,12 @@ from pypdf import PdfWriter
 from src.api.config import Settings
 
 
-def _make_minimal_pdf() -> bytes:
+def make_minimal_pdf() -> bytes:
     """Create a minimal but structurally valid PDF using pypdf.
 
-    The previous hardcoded bytes (%PDF-1.4\n1 0 obj...) failed pypdf
-    parseability validation (missing startxref). This generates a real
-    minimal PDF that passes both magic-byte and structural checks.
+    Public (no underscore) so test modules can import it without breaking
+    encapsulation. Generates a real minimal PDF that passes both magic-byte
+    and structural checks.
     """
     writer = PdfWriter()
     writer.add_blank_page(width=612, height=792)
@@ -28,7 +33,7 @@ def _make_minimal_pdf() -> bytes:
 @pytest.fixture
 def valid_pdf_bytes() -> bytes:
     """A minimal, structurally valid PDF for testing."""
-    return _make_minimal_pdf()
+    return make_minimal_pdf()
 
 
 @pytest.fixture
@@ -37,9 +42,8 @@ def settings() -> Settings:
     return Settings(mistral_api_key="test-key-for-unit-tests")
 
 
-@pytest.fixture
-def mock_mistral() -> MagicMock:
-    """A mock Mistral client with canned OCR, embedding, and chat responses."""
+def _build_mock_mistral() -> MagicMock:
+    """Build a mock Mistral client with canned OCR, embedding, and chat responses."""
     client = MagicMock()
 
     # OCR: single page with invoice-like markdown
@@ -76,8 +80,13 @@ def mock_mistral() -> MagicMock:
 
 
 @pytest.fixture
-def mock_qdrant() -> MagicMock:
-    """A mock Qdrant client with collection_exists=True and one search result."""
+def mock_mistral() -> MagicMock:
+    """A mock Mistral client with canned OCR, embedding, and chat responses."""
+    return _build_mock_mistral()
+
+
+def _build_mock_qdrant() -> MagicMock:
+    """Build a mock Qdrant client with collection_exists=True and one search result."""
     client = MagicMock()
     client.collection_exists.return_value = True
 
@@ -92,3 +101,33 @@ def mock_qdrant() -> MagicMock:
     }
     client.query_points.return_value = MagicMock(points=[point])
     return client
+
+
+@pytest.fixture
+def mock_qdrant() -> MagicMock:
+    """A mock Qdrant client with collection_exists=True and one search result."""
+    return _build_mock_qdrant()
+
+
+@pytest.fixture
+def hermetic_api(monkeypatch):
+    """Patch module-level dependencies in src.api.main so that TestClient
+    lifespan runs entirely with mocks — no real .env, no real network.
+
+    Yields a dict with the mock objects so tests can customize behavior.
+    """
+    from src.api import main as main_module
+
+    test_settings = Settings(mistral_api_key="hermetic-test-key")
+    mock_mistral = _build_mock_mistral()
+    mock_qdrant = _build_mock_qdrant()
+
+    monkeypatch.setattr(main_module, "load_settings", lambda: test_settings)
+    monkeypatch.setattr(main_module, "Mistral", lambda **kwargs: mock_mistral)
+    monkeypatch.setattr(main_module, "QdrantClient", lambda **kwargs: mock_qdrant)
+
+    return {
+        "settings": test_settings,
+        "mistral": mock_mistral,
+        "qdrant": mock_qdrant,
+    }

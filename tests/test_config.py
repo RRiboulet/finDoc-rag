@@ -63,6 +63,19 @@ class TestMistralApiKeyResolution:
             s = load_settings(env_file=env_file)
             assert s.mistral_api_key == "real_key_from_dotenv"
 
+    @pytest.mark.parametrize(
+        "placeholder",
+        ["TODO", "todo", "Todo", "CHANGEME", "changeme", "XXX", "xxx"],
+    )
+    def test_all_placeholder_variants_rejected(self, tmp_path, placeholder):
+        """All placeholder values (any case) are rejected — regression test for
+        the bug where 'TODO' (uppercase) bypassed the lowercase check."""
+        env_file = tmp_path / ".env"
+        env_file.write_text(f"MISTRAL_API_KEY={placeholder}\n")
+        with patch.dict(os.environ, _clean_env("MISTRAL_API_KEY"), clear=True):
+            with pytest.raises(ConfigurationError, match="MISTRAL_API_KEY"):
+                load_settings(env_file=env_file)
+
     def test_placeholder_in_dotenv_rejected(self, tmp_path):
         """Placeholder in .env (with no env var) is rejected."""
         env_file = tmp_path / ".env"
@@ -123,6 +136,96 @@ class TestIntegerSettings:
         with patch.dict(os.environ, _clean_env("MISTRAL_API_KEY", "QDRANT_PORT"), clear=True):
             s = load_settings(env_file=env_file)
             assert s.qdrant_port == 9333
+
+
+class TestIntegerRangeValidation:
+    """Out-of-range integer settings are rejected at startup, not request time."""
+
+    @pytest.mark.parametrize(
+        "key,value",
+        [
+            ("QDRANT_PORT", "0"),
+            ("QDRANT_PORT", "-1"),
+            ("QDRANT_PORT", "65536"),
+            ("QDRANT_PORT", "99999"),
+            ("TOP_K", "0"),
+            ("TOP_K", "-5"),
+            ("TOP_K", "101"),
+            ("CHUNK_SIZE", "0"),
+            ("CHUNK_SIZE", "-1"),
+            ("CHUNK_OVERLAP", "-1"),
+            ("EMBED_DIMENSION", "0"),
+            ("EMBED_DIMENSION", "-1"),
+            ("MAX_UPLOAD_BYTES", "0"),
+            ("MAX_UPLOAD_BYTES", "-1"),
+        ],
+    )
+    def test_out_of_range_rejected_at_startup(self, tmp_path, key, value):
+        env_file = tmp_path / ".env"
+        env_file.write_text(f"MISTRAL_API_KEY=real_key\n{key}={value}\n")
+        with patch.dict(os.environ, _clean_env("MISTRAL_API_KEY", key), clear=True):
+            with pytest.raises(ConfigurationError, match=key):
+                load_settings(env_file=env_file)
+
+    def test_chunk_overlap_gte_chunk_size_rejected(self, tmp_path):
+        """CHUNK_OVERLAP >= CHUNK_SIZE is a misconfiguration caught at startup."""
+        env_file = tmp_path / ".env"
+        env_file.write_text("MISTRAL_API_KEY=real_key\nCHUNK_SIZE=10\nCHUNK_OVERLAP=50\n")
+        with patch.dict(
+            os.environ,
+            _clean_env("MISTRAL_API_KEY", "CHUNK_SIZE", "CHUNK_OVERLAP"),
+            clear=True,
+        ):
+            with pytest.raises(ConfigurationError, match="CHUNK_OVERLAP"):
+                load_settings(env_file=env_file)
+
+    def test_chunk_overlap_equal_to_chunk_size_rejected(self, tmp_path):
+        env_file = tmp_path / ".env"
+        env_file.write_text("MISTRAL_API_KEY=real_key\nCHUNK_SIZE=100\nCHUNK_OVERLAP=100\n")
+        with patch.dict(
+            os.environ,
+            _clean_env("MISTRAL_API_KEY", "CHUNK_SIZE", "CHUNK_OVERLAP"),
+            clear=True,
+        ):
+            with pytest.raises(ConfigurationError, match="CHUNK_OVERLAP"):
+                load_settings(env_file=env_file)
+
+
+class TestEmbedDimension:
+    """EMBED_DIMENSION is resolved from env — regression test for the bug
+    where it was silently ignored."""
+
+    def test_embed_dimension_from_env(self, tmp_path):
+        env_file = tmp_path / ".env"
+        env_file.write_text("MISTRAL_API_KEY=real_key\nEMBED_DIMENSION=4096\n")
+        with patch.dict(os.environ, _clean_env("MISTRAL_API_KEY", "EMBED_DIMENSION"), clear=True):
+            s = load_settings(env_file=env_file)
+            assert s.embed_dimension == 4096
+
+    def test_embed_dimension_default(self, tmp_path):
+        env_file = tmp_path / ".env"
+        env_file.write_text("MISTRAL_API_KEY=real_key\n")
+        with patch.dict(os.environ, _clean_env("MISTRAL_API_KEY", "EMBED_DIMENSION"), clear=True):
+            s = load_settings(env_file=env_file)
+            assert s.embed_dimension == 1024
+
+
+class TestMaxUploadBytes:
+    """MAX_UPLOAD_BYTES is resolved from env with a sensible default."""
+
+    def test_max_upload_bytes_from_env(self, tmp_path):
+        env_file = tmp_path / ".env"
+        env_file.write_text("MISTRAL_API_KEY=real_key\nMAX_UPLOAD_BYTES=1048576\n")
+        with patch.dict(os.environ, _clean_env("MISTRAL_API_KEY", "MAX_UPLOAD_BYTES"), clear=True):
+            s = load_settings(env_file=env_file)
+            assert s.max_upload_bytes == 1048576
+
+    def test_max_upload_bytes_default(self, tmp_path):
+        env_file = tmp_path / ".env"
+        env_file.write_text("MISTRAL_API_KEY=real_key\n")
+        with patch.dict(os.environ, _clean_env("MISTRAL_API_KEY", "MAX_UPLOAD_BYTES"), clear=True):
+            s = load_settings(env_file=env_file)
+            assert s.max_upload_bytes == 50 * 1024 * 1024
 
 
 class TestServiceSettings:

@@ -114,26 +114,33 @@ app = FastAPI(
 
 
 def get_settings() -> Settings:
-    """Return the shared Settings loaded at startup."""
+    """Return the shared Settings loaded at startup.
+
+    Raises RuntimeError if lifespan has not run — lazy initialization at
+    request time is racy under concurrency (FastAPI runs sync dependencies
+    in a threadpool). Tests must either run lifespan (via TestClient) or
+    override this dependency.
+    """
     if state.settings is None:
-        # Fallback for tests that don't run lifespan
-        state.settings = load_settings()
+        raise RuntimeError("Settings not initialized. Lifespan must run before handling requests.")
     return state.settings
 
 
 def get_mistral_client() -> Mistral:
     """Return the shared Mistral client constructed at startup."""
     if state.mistral is None:
-        s = get_settings()
-        state.mistral = Mistral(api_key=s.mistral_api_key)
+        raise RuntimeError(
+            "Mistral client not initialized. Lifespan must run before handling requests."
+        )
     return state.mistral
 
 
 def get_qdrant_client() -> QdrantClient:
     """Return the shared Qdrant client constructed at startup."""
     if state.qdrant is None:
-        s = get_settings()
-        state.qdrant = QdrantClient(host=s.qdrant_host, port=s.qdrant_port)
+        raise RuntimeError(
+            "Qdrant client not initialized. Lifespan must run before handling requests."
+        )
     return state.qdrant
 
 
@@ -144,8 +151,13 @@ def get_qdrant_client() -> QdrantClient:
 
 @app.exception_handler(ConfigurationError)
 async def configuration_error_handler(_: object, exc: ConfigurationError) -> JSONResponse:
+    # Log the full error server-side (may contain .env paths, etc.)
     logger.error("Configuration error: %s", exc)
-    return JSONResponse(status_code=500, content={"detail": str(exc)})
+    # Return a generic message to the client — don't leak internal details.
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "Server configuration error. Contact the administrator."},
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -173,6 +185,15 @@ async def ingest(
     pdf_bytes = await file.read()
     filename = file.filename or "unknown.pdf"
 
+    if len(pdf_bytes) > settings.max_upload_bytes:
+        raise HTTPException(
+            status_code=413,
+            detail=(
+                f"File too large: {len(pdf_bytes)} bytes exceeds "
+                f"limit of {settings.max_upload_bytes} bytes."
+            ),
+        )
+
     try:
         result = await ingest_pdf(
             pdf_bytes=pdf_bytes,
@@ -182,12 +203,18 @@ async def ingest(
             qdrant_client=qdrant_client,
         )
     except InvalidPDFError as e:
+        # Client error — safe to return the detail (it's about their file).
         raise HTTPException(status_code=400, detail=str(e)) from e
     except EmptyDocumentError as e:
+        # Client error — safe to return the detail.
         raise HTTPException(status_code=422, detail=str(e)) from e
     except IngestionError as e:
+        # Upstream failure — log details server-side, return generic message.
         logger.error("Ingestion failed for %s: %s", filename, e)
-        raise HTTPException(status_code=502, detail=str(e)) from e
+        raise HTTPException(
+            status_code=502,
+            detail="Upstream service error during ingestion. Please try again later.",
+        ) from e
 
     logger.info(
         "Ingested %s: doc_id=%s, chunks=%d",
@@ -221,10 +248,15 @@ async def query(
             qdrant_client=qdrant_client,
         )
     except CollectionNotFoundError as e:
+        # Client error — safe to return the detail.
         raise HTTPException(status_code=404, detail=str(e)) from e
     except RetrievalError as e:
+        # Upstream failure — log details server-side, return generic message.
         logger.error("Retrieval failed: %s", e)
-        raise HTTPException(status_code=502, detail=str(e)) from e
+        raise HTTPException(
+            status_code=502,
+            detail="Upstream service error during retrieval. Please try again later.",
+        ) from e
 
     if not chunks:
         raise HTTPException(
@@ -240,8 +272,12 @@ async def query(
             mistral_client=mistral_client,
         )
     except GenerationError as e:
+        # Upstream failure — log details server-side, return generic message.
         logger.error("Generation failed: %s", e)
-        raise HTTPException(status_code=502, detail=str(e)) from e
+        raise HTTPException(
+            status_code=502,
+            detail="Upstream service error during generation. Please try again later.",
+        ) from e
 
     return QueryResponse(
         answer=result.answer,

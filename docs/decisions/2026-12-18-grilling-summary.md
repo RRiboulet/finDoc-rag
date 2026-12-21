@@ -48,7 +48,7 @@
 | Decision | Choice | Rationale |
 |----------|--------|-----------|
 | Dev environment | **Devcontainer on VPS with Vibe + skills** | Isolated, reproducible environment; agent works inside container |
-| Additional skills | **`show-me-your-work` + `implement-spec`** | From RRiboulet/my-agent-setup; decision trail + spec-driven implementation |
+| Additional skills | **`show-me-your-work` + `implement-spec`** | Decision trail + spec-driven implementation |
 | Documentation | **All docs inside project directory** | Grilling summary, spec, tickets all mounted into devcontainer |
 
 ---

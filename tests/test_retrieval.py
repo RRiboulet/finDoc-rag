@@ -159,3 +159,131 @@ class TestDenseSearch:
         )
         scores = [r.score for r in results]
         assert scores == sorted(scores, reverse=True)
+
+    async def test_collection_check_happens_before_embed(self, settings):
+        """Collection existence is checked BEFORE embedding the query.
+
+        Regression test: previously the embed call happened first, so a
+        missing collection + embed failure returned 502 instead of 404,
+        and every 404 wasted a paid embed API call.
+        """
+        mock_mistral = MagicMock()
+        mock_mistral.embeddings.create.side_effect = Exception("embed down")
+        mock_qdrant = _make_mock_qdrant([], collection_exists=False)
+
+        with pytest.raises(CollectionNotFoundError, match="does not exist"):
+            await search(
+                query="test",
+                settings=settings,
+                mistral_client=mock_mistral,
+                qdrant_client=mock_qdrant,
+            )
+        # Embed must NOT have been called
+        mock_mistral.embeddings.create.assert_not_called()
+
+
+class TestCitationDefaults:
+    """Points with missing payload fields are skipped, not fabricated.
+
+    Regression test: previously payload.get("page_number", 1) invented
+    page 1 for missing data, and payload.get("doc_id", "") yielded empty
+    citations. A wrong page number in a financial citation is worse than
+    an explicit gap.
+    """
+
+    async def test_missing_doc_id_skipped(self, settings):
+        mock_mistral = _make_mock_mistral([0.1] * 1024)
+        mock_qdrant = _make_mock_qdrant(
+            [
+                (0.95, {"page_number": 1, "chunk_text": "text", "chunk_index": 0}),
+                (
+                    0.90,
+                    {"doc_id": "real", "page_number": 2, "chunk_text": "text", "chunk_index": 0},
+                ),
+            ]
+        )
+        results = await search(
+            query="test",
+            settings=settings,
+            mistral_client=mock_mistral,
+            qdrant_client=mock_qdrant,
+        )
+        assert len(results) == 1
+        assert results[0].doc_id == "real"
+
+    async def test_missing_page_number_skipped(self, settings):
+        mock_mistral = _make_mock_mistral([0.1] * 1024)
+        mock_qdrant = _make_mock_qdrant(
+            [
+                (0.95, {"doc_id": "abc", "chunk_text": "text", "chunk_index": 0}),
+                (
+                    0.90,
+                    {"doc_id": "real", "page_number": 2, "chunk_text": "text", "chunk_index": 0},
+                ),
+            ]
+        )
+        results = await search(
+            query="test",
+            settings=settings,
+            mistral_client=mock_mistral,
+            qdrant_client=mock_qdrant,
+        )
+        assert len(results) == 1
+        assert results[0].page_number == 2
+
+    async def test_missing_chunk_text_skipped(self, settings):
+        mock_mistral = _make_mock_mistral([0.1] * 1024)
+        mock_qdrant = _make_mock_qdrant(
+            [
+                (0.95, {"doc_id": "abc", "page_number": 1, "chunk_index": 0}),
+                (
+                    0.90,
+                    {"doc_id": "real", "page_number": 2, "chunk_text": "text", "chunk_index": 0},
+                ),
+            ]
+        )
+        results = await search(
+            query="test",
+            settings=settings,
+            mistral_client=mock_mistral,
+            qdrant_client=mock_qdrant,
+        )
+        assert len(results) == 1
+        assert results[0].text == "text"
+
+    async def test_empty_doc_id_skipped(self, settings):
+        mock_mistral = _make_mock_mistral([0.1] * 1024)
+        mock_qdrant = _make_mock_qdrant(
+            [
+                (0.95, {"doc_id": "", "page_number": 1, "chunk_text": "text", "chunk_index": 0}),
+                (
+                    0.90,
+                    {"doc_id": "real", "page_number": 2, "chunk_text": "text", "chunk_index": 0},
+                ),
+            ]
+        )
+        results = await search(
+            query="test",
+            settings=settings,
+            mistral_client=mock_mistral,
+            qdrant_client=mock_qdrant,
+        )
+        assert len(results) == 1
+        assert results[0].doc_id == "real"
+
+    async def test_all_malformed_returns_empty(self, settings):
+        mock_mistral = _make_mock_mistral([0.1] * 1024)
+        mock_qdrant = _make_mock_qdrant(
+            [
+                (0.95, {"page_number": 1, "chunk_text": "text"}),
+                (0.90, {"doc_id": "abc", "chunk_text": "text"}),
+                (0.85, {"doc_id": "abc", "page_number": 1}),
+            ]
+        )
+        results = await search(
+            query="test",
+            settings=settings,
+            mistral_client=mock_mistral,
+            qdrant_client=mock_qdrant,
+        )
+        assert results == []
